@@ -11,9 +11,10 @@ class GameWindow
     {
         int gameWindowX = 800;
         int gameWindowY = 600;
+        int textWidth = 100;
 
         R.InitWindow(gameWindowX, gameWindowY, "Space Invaders");
-         
+
         R.SetTargetFPS(FPS);
         int spawnTimer = 0;
         Random random = new Random();
@@ -28,76 +29,107 @@ class GameWindow
         {
             R.BeginDrawing();
             R.ClearBackground(Color.Black);
-            
-            player.Move();
-            player.Draw();
-            if (R.IsKeyPressed(KeyboardKey.Space) || R.IsMouseButtonPressed(MouseButton.Left))
-            {
-                rockets.Add(player.Shoot());
-            }
+            R.DrawText($"Lives: {player.GetLives()}", 10, 10, 20, Color.White);
+            R.DrawText($"Score: {player.getScore()}", gameWindowX - textWidth, 10, 20, Color.White);
 
-            spawnTimer++;
-            if (spawnTimer >= spawnInterval)
+            if (player.GetLives() > 0)
             {
-                enemies.Add(new Enemy(gameWindowX));
-
-                spawnTimer = 0;
-                spawnInterval = random.Next(3, 11) * FPS;
-            }
-
-            foreach (var enemy in enemies)
-            {
-                enemy.Move();
-                enemy.Draw();
-                Rocket? newRocket = enemy.TryShoot();
-                if (newRocket != null)
+                player.Move();
+                player.Draw();
+                if (R.IsKeyPressed(KeyboardKey.Space) || R.IsMouseButtonPressed(MouseButton.Left))
                 {
-                    enemyRockets.Add(newRocket);
+                    rockets.Add(player.Shoot());
                 }
-            }
-            foreach (var rocket in enemyRockets)
-            {
-                rocket.Move();
-                rocket.Draw();
-            }
 
-            foreach (var rocket in rockets)
-            {
-                rocket.Move();
-                rocket.Draw();
-            }
+                spawnTimer++;
+                if (spawnTimer >= spawnInterval)
+                {
+                    enemies.Add(new Enemy(gameWindowX));
 
-            rockets.RemoveAll(r => r.IsUpOutOfBounds(gameWindowY));
-            enemyRockets.RemoveAll(r => r.IsDownOutOfBounds(gameWindowY));
-            
-            foreach (var enemyRocket in enemyRockets.ToList())
-            {
+                    spawnTimer = 0;
+                    spawnInterval = random.Next(3, 11) * FPS;
+                }
+
+                foreach (var enemy in enemies)
+                {
+                    enemy.Move();
+                    enemy.Draw();
+                    Rocket? newRocket = enemy.TryShoot();
+                    if (newRocket != null)
+                    {
+                        enemyRockets.Add(newRocket);
+                    }
+                }
+                foreach (var rocket in enemyRockets)
+                {
+                    rocket.Move();
+                    rocket.Draw();
+                }
+
+                foreach (var rocket in rockets)
+                {
+                    rocket.Move();
+                    rocket.Draw();
+                }
+
+                enemies.RemoveAll(r => r.IsOutOfBounds(gameWindowY));
+
+                rockets.RemoveAll(r => r.IsUpOutOfBounds(gameWindowY));
+                enemyRockets.RemoveAll(r => r.IsDownOutOfBounds(gameWindowY));
+
+                foreach (var enemyRocket in enemyRockets.ToList())
+                {
+                    foreach (var playerRocket in rockets.ToList())
+                    {
+                        if (R.CheckCollisionRecs(playerRocket.GetRectangle(), enemyRocket.GetRectangle()))
+                        {
+                            enemyRockets.Remove(enemyRocket);
+                            rockets.Remove(playerRocket);
+                        }
+                    }
+                }
+
                 foreach (var playerRocket in rockets.ToList())
                 {
-                    if (R.CheckCollisionRecs(playerRocket.GetRectangle(), enemyRocket.GetRectangle()))
+                    foreach (var enemy in enemies.ToList())
+                    {
+                        if (R.CheckCollisionRecs(playerRocket.GetRectangle(), enemy.GetRectangle()))
+                        {
+                            rockets.Remove(playerRocket);
+                            enemies.Remove(enemy);
+                            player.AddScore();
+                        }
+                    }
+                }
+
+                foreach (var enemyRocket in enemyRockets.ToList())
+                {
+                    if (R.CheckCollisionRecs(enemyRocket.GetRectangle(), player.GetRectangle()))
                     {
                         enemyRockets.Remove(enemyRocket);
-                        rockets.Remove(playerRocket);
-                    }                    
+                        player.TakeDamage();
+                    }
                 }
-            }
 
-            foreach (var playerRocket in rockets.ToList())
-            {
                 foreach (var enemy in enemies.ToList())
                 {
-                    if (R.CheckCollisionRecs(playerRocket.GetRectangle(), enemy.GetRectangle()))
+                    if (R.CheckCollisionRecs(enemy.GetRectangle(), player.GetRectangle()))
                     {
-                        rockets.Remove(playerRocket);
                         enemies.Remove(enemy);
+                        player.TakeDamage();
+                        player.AddScore();
                     }
                 }
             }
 
+            else
+            {
+                R.DrawText("Game Over", gameWindowX / 2 - 100, gameWindowY / 2 - 20, 40, Color.Red);
+            }
 
             R.EndDrawing();
         }
-        
+
         R.CloseWindow();
     }
 }
@@ -111,6 +143,8 @@ public class Player
     private int speed = 5;
     private int windowWidth;
     private int windowHeight;
+    private int lives = 3;
+    private int score = 0;
 
     public Player(int gameWindowX, int gameWindowY)
     {
@@ -120,27 +154,52 @@ public class Player
         windowHeight = gameWindowY;
     }
 
+    public int getScore()
+    {
+        return score;
+    }
+
+    public void AddScore()
+    {
+        score++;
+    }
+
+    public int GetLives()
+    {
+        return lives;
+    }
+
+    public void TakeDamage()
+    {
+        lives--;
+    }
+
+    public Rectangle GetRectangle()
+    {
+        return new Rectangle(x, y, width, height);
+    }
+
     public void Move()
     {
-            if ((R.IsKeyDown(KeyboardKey.Right) || R.IsKeyDown(KeyboardKey.D)) && x < windowWidth - width)
-            {
-                x += speed;
-            }
+        if ((R.IsKeyDown(KeyboardKey.Right) || R.IsKeyDown(KeyboardKey.D)) && x < windowWidth - width)
+        {
+            x += speed;
+        }
 
-            if ((R.IsKeyDown(KeyboardKey.Left) || R.IsKeyDown(KeyboardKey.A)) && x > 0)
-            {
-                x -= speed;
-            }
+        if ((R.IsKeyDown(KeyboardKey.Left) || R.IsKeyDown(KeyboardKey.A)) && x > 0)
+        {
+            x -= speed;
+        }
 
-            if ((R.IsKeyDown(KeyboardKey.Up) || R.IsKeyDown(KeyboardKey.W)) && y > 0)
-            {
-                y -= speed;
-            }
+        if ((R.IsKeyDown(KeyboardKey.Up) || R.IsKeyDown(KeyboardKey.W)) && y > 0)
+        {
+            y -= speed;
+        }
 
-            if ((R.IsKeyDown(KeyboardKey.Down) || R.IsKeyDown(KeyboardKey.S)) && y < windowHeight - height)
-            {
-                y += speed;
-            }
+        if ((R.IsKeyDown(KeyboardKey.Down) || R.IsKeyDown(KeyboardKey.S)) && y < windowHeight - height)
+        {
+            y += speed;
+        }
     }
 
     public void Draw()
@@ -150,7 +209,7 @@ public class Player
 
     public Rocket Shoot()
     {
-            return new Rocket(this);
+        return new Rocket(this);
     }
 
     public int GetX()
@@ -262,7 +321,7 @@ public class Enemy
 
     public Rocket? TryShoot()
     {
-        shootTimer ++;
+        shootTimer++;
         if (shootTimer >= shootInterval)
         {
             shootTimer = 0;
@@ -270,6 +329,11 @@ public class Enemy
             return new Rocket(this);
         }
         return null;
+    }
+
+    public bool IsOutOfBounds(int gameWindowY)
+    {
+        return y > gameWindowY;
     }
 
     public int GetX()
