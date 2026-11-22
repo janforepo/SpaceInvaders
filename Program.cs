@@ -36,9 +36,14 @@ class GameWindow
             {
                 player.Move();
                 player.Draw();
-                if (R.IsKeyPressed(KeyboardKey.Space) || R.IsMouseButtonPressed(MouseButton.Left))
+                player.AddShootTimer();
+                if (player.GetShootTimer() >= 0.5 * FPS)
                 {
-                    rockets.Add(player.Shoot());
+                    if (R.IsKeyPressed(KeyboardKey.Space) || R.IsMouseButtonPressed(MouseButton.Left))
+                    {
+                        player.ResetShootTimer();
+                        rockets.Add(player.Shoot());
+                    }
                 }
 
                 spawnTimer++;
@@ -47,7 +52,7 @@ class GameWindow
                     enemies.Add(new Enemy(gameWindowX));
 
                     spawnTimer = 0;
-                    spawnInterval = random.Next(3, 11) * FPS;
+                    spawnInterval = random.Next(3, 9) * FPS;
                 }
 
                 foreach (var enemy in enemies)
@@ -145,6 +150,7 @@ public class Player
     private int windowHeight;
     private int lives = 3;
     private int score = 0;
+    private int shootTimer = 0;
 
     public Player(int gameWindowX, int gameWindowY)
     {
@@ -177,6 +183,21 @@ public class Player
     public Rectangle GetRectangle()
     {
         return new Rectangle(x, y, width, height);
+    }
+
+    public int GetShootTimer()
+    {
+        return shootTimer;
+    }
+
+    public void AddShootTimer()
+    {
+        shootTimer++;
+    }
+
+    public void ResetShootTimer()
+    {
+        shootTimer = 0;
     }
 
     public void Move()
