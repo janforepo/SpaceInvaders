@@ -3,6 +3,7 @@ using Raylib_cs;
 using System.Collections.Generic;
 using System.Security.Cryptography.X509Certificates;
 using System.Reflection.Metadata.Ecma335;
+using System.Numerics;
 
 class GameWindow
 {
@@ -19,11 +20,17 @@ class GameWindow
         int spawnTimer = 0;
         Random random = new Random();
         int spawnInterval = random.Next(2, 6) * FPS;
+        Texture2D playerTexture = R.LoadTexture("images/player.png");
+        Texture2D playerShootAnimation = R.LoadTexture("images/shoot_animation.png");
+        Texture2D rocketTexture = R.LoadTexture("images/rocket.png");
+        Rocket.SetTexture(rocketTexture);
 
-        Player player = new Player(gameWindowX, gameWindowY);
+        Player player = new Player(gameWindowX, gameWindowY, playerTexture, playerShootAnimation);
         List<Rocket> rockets = new List<Rocket>();
         List<Enemy> enemies = new List<Enemy>();
         List<Rocket> enemyRockets = new List<Rocket>();
+
+
 
         while (!R.WindowShouldClose())
         {
@@ -109,20 +116,26 @@ class GameWindow
 
                 foreach (var enemyRocket in enemyRockets.ToList())
                 {
-                    if (R.CheckCollisionRecs(enemyRocket.GetRectangle(), player.GetRectangle()))
+                    foreach (var playerHitbox in player.GetHitboxes())
                     {
-                        enemyRockets.Remove(enemyRocket);
-                        player.TakeDamage();
+                        if (R.CheckCollisionRecs(enemyRocket.GetRectangle(), playerHitbox))
+                        {
+                            enemyRockets.Remove(enemyRocket);
+                            player.TakeDamage();
+                        }                        
                     }
                 }
 
                 foreach (var enemy in enemies.ToList())
                 {
-                    if (R.CheckCollisionRecs(enemy.GetRectangle(), player.GetRectangle()))
+                    foreach (var playerHitbox in player.GetHitboxes())
                     {
-                        enemies.Remove(enemy);
-                        player.TakeDamage();
-                        player.AddScore();
+                        if (R.CheckCollisionRecs(enemy.GetRectangle(), playerHitbox))
+                        {
+                            enemies.Remove(enemy);
+                            player.TakeDamage();
+                            player.AddScore();
+                        }
                     }
                 }
             }
@@ -143,21 +156,28 @@ public class Player
 {
     private int x;
     private int y;
-    private int width = 50;
-    private int height = 30;
+    private int width = 45;
+    private int height = 90;
     private int speed = 5;
     private int windowWidth;
     private int windowHeight;
     private int lives = 3;
     private int score = 0;
     private int shootTimer = 0;
+    private Texture2D texture;
+    private Texture2D shootAnimation;
+    private bool isShooting = false;
+    private int shootAnimFrame = 0;
+    private int shootAnimTimer = 0;
 
-    public Player(int gameWindowX, int gameWindowY)
+    public Player(int gameWindowX, int gameWindowY, Texture2D loadedTexture, Texture2D loadedShootAnimation)
     {
         x = gameWindowX / 2 - width / 2;
         y = gameWindowY - 2 * height;
         windowWidth = gameWindowX;
         windowHeight = gameWindowY;
+        texture = loadedTexture;
+        shootAnimation = loadedShootAnimation;
     }
 
     public int getScore()
@@ -184,6 +204,28 @@ public class Player
     {
         return new Rectangle(x, y, width, height);
     }
+
+    public List<Rectangle> GetHitboxes()
+{
+    return new List<Rectangle>
+    {
+        // 1. Horní/střední část (trup, kokpit a hlaveň)
+        // Začíná v 30 % šířky, nahoře (0), zabírá 40 % šířky a 60 % výšky
+        new Rectangle(x + width * 0.3f, y, width * 0.4f, height * 0.6f),
+
+        // 2. Levé křídlo
+        // Začíná úplně vlevo (x), v 40 % výšky, zabírá 40 % šířky a 35 % výšky
+        new Rectangle(x, y + height * 0.4f, width * 0.4f, height * 0.35f),
+
+        // 3. Pravé křídlo
+        // Začíná v 60 % šířky, v 40 % výšky, zabírá 40 % šířky a 35 % výšky
+        new Rectangle(x + width * 0.6f, y + height * 0.4f, width * 0.4f, height * 0.35f),
+
+        // 4. Spodní část (motory)
+        // Začíná v 30 % šířky, v 60 % výšky, zabírá 40 % šířky a 40 % výšky
+        new Rectangle(x + width * 0.3f, y + height * 0.6f, width * 0.4f, height * 0.4f)
+    };
+}
 
     public int GetShootTimer()
     {
@@ -221,15 +263,60 @@ public class Player
         {
             y += speed;
         }
+        if (isShooting)
+        {
+            shootAnimTimer++;
+            if (shootAnimTimer >= 6)
+            {
+                shootAnimTimer = 0;
+                shootAnimFrame++;
+                if (shootAnimFrame >= 5)
+                {
+                    shootAnimFrame = 0;
+                    isShooting = false;
+                }
+            }
+        }
     }
 
-    public void Draw()
+public void Draw()
     {
-        R.DrawRectangle(x, y, width, height, Color.Green);
+        Rectangle destRec = new Rectangle(x, y, width, height);
+        Vector2 origin = new Vector2(0, 0);
+
+        if (isShooting)
+        {
+            int cols = 3;
+            int rows = 2;
+            int frameWidth = shootAnimation.Width / cols;   // 2160 / 3 = 720
+            int frameHeight = shootAnimation.Height / rows;  // 2912 / 2 = 1456
+
+            int currentCol = shootAnimFrame % cols;
+            int currentRow = shootAnimFrame / cols;
+
+            Rectangle sourceRec = new Rectangle(
+                currentCol * frameWidth,
+                currentRow * frameHeight,
+                frameWidth,
+                frameHeight
+            );
+
+            R.DrawTexturePro(shootAnimation, sourceRec, destRec, origin, 0f, Color.White);
+        }
+        else
+        {
+            Rectangle sourceRec = new Rectangle(0, 0, texture.Width, texture.Height);
+            
+            R.DrawTexturePro(texture, sourceRec, destRec, origin, 0f, Color.White);
+        }
     }
 
     public Rocket Shoot()
     {
+        isShooting = true;
+        shootAnimTimer = 0;
+        shootAnimFrame = 0;
+
         return new Rocket(this);
     }
 
@@ -254,9 +341,14 @@ public class Rocket
 {
     private int x;
     private int y;
-    private int width = 5;
-    private int height = 10;
+    private int drawWidth = 30;
+    private int drawHeight = 60;
+    private int hitWidth = 12;
+    private int hitHeight = 30;
     private int speed;
+    private static Texture2D texture;
+    private int animFrame = 0;
+    private int animTimer = 0;
 
     // Konstruktor – nastaví počáteční souřadnice při vytvoření střely
     public Rocket(int startX, int startY)
@@ -265,16 +357,21 @@ public class Rocket
         y = startY;
     }
 
+    public static void SetTexture(Texture2D loadedTexture)
+    {
+        texture = loadedTexture;
+    }
+
     public Rocket(Player player)
     {
-        x = player.GetX() + (player.GetWidth() / 2) - (width / 2); // Střela se objeví uprostřed hráče
+        x = player.GetX() + (player.GetWidth() / 2) - (drawWidth / 2); // Střela se objeví uprostřed hráče
         y = player.GetY();
         speed = -10;
     }
 
     public Rocket(Enemy enemy)
     {
-        x = enemy.GetX() + (enemy.GetWidth() / 2) - (width / 2); // Střela se objeví uprostřed nepřítele
+        x = enemy.GetX() + (enemy.GetWidth() / 2) - (drawWidth / 2); // Střela se objeví uprostřed nepřítele
         y = enemy.GetY();
         speed = 7;
     }
@@ -283,17 +380,51 @@ public class Rocket
     public void Move()
     {
         y += speed;
+
+        animTimer++;
+        if (animTimer >= 6)
+        {
+            animTimer = 0;
+            animFrame ++;
+            if (animFrame >= 4)
+            {
+                animFrame = 0;
+            }
+        }
     }
 
     // Vykreslení střely na obrazovku
     public void Draw()
+{
+    int cols = 2;
+    int rows = 2;
+    int frameWidth = texture.Width / cols;   
+    int frameHeight = texture.Height / rows;  
+
+    int currentCol = animFrame % cols;
+    int currentRow = animFrame / cols;
+
+    float srcX = currentCol * frameWidth;
+    float srcY = currentRow * frameHeight;
+    float srcHeight = frameHeight;
+
+    if (speed > 0)
     {
-        R.DrawRectangle(x, y, width, height, Color.Red);
+        srcY += frameHeight; // Posuneme se na spodní okraj snímku
+        srcHeight = -frameHeight; // Záporná výška obrázek převrátí
     }
+
+    Rectangle sourceRec = new Rectangle(srcX, srcY, frameWidth, srcHeight);
+
+    Rectangle destRec = new Rectangle(x, y, drawWidth, drawHeight);
+    Vector2 origin = new Vector2(0, 0);
+
+    R.DrawTexturePro(texture, sourceRec, destRec, origin, 0f, Color.White);
+}
 
     public bool IsUpOutOfBounds(int gameWindowY)
     {
-        return y < -height;
+        return y < -drawHeight;
     }
 
     public bool IsDownOutOfBounds(int gameWindowY)
@@ -303,7 +434,9 @@ public class Rocket
 
     public Rectangle GetRectangle()
     {
-        return new Rectangle(x, y, width, height);
+        float offsetX = (drawWidth - hitWidth) / 2f;
+        float offsetY = (drawHeight - hitHeight) / 2f;
+        return new Rectangle(x + offsetX, y + offsetY, hitWidth, hitHeight);
     }
 }
 
