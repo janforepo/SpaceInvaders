@@ -94,14 +94,15 @@ class GameWindow
                 rockets.RemoveAll(r => r.IsUpOutOfBounds(gameWindowY));
                 enemyRockets.RemoveAll(r => r.IsDownOutOfBounds(gameWindowY));
 
-                foreach (var enemyRocket in enemyRockets.ToList())
+                for (int i = 0; i < rockets.Count; i++)
                 {
-                    foreach (var playerRocket in rockets.ToList())
+                    for (int j = 0; j < enemyRockets.Count; j++)
                     {
-                        if (R.CheckCollisionRecs(playerRocket.GetRectangle(), enemyRocket.GetRectangle()))
+                        if (rockets[i].CollidesWith(enemyRockets[j]))
                         {
-                            enemyRockets.Remove(enemyRocket);
-                            rockets.Remove(playerRocket);
+                            rockets.RemoveAt(i);
+                            enemyRockets.RemoveAt(j);
+                            break;
                         }
                     }
                 }
@@ -110,21 +111,15 @@ class GameWindow
                 {
                     foreach (var enemy in enemies.ToList())
                     {
-                        bool hit = false;
-                        foreach (var hitbox in enemy.GetHitboxes())
+                        if (playerRocket.CollidesWith(enemy))
                         {
-                            if (R.CheckCollisionRecs(playerRocket.GetRectangle(), hitbox))
-                            {
-                                hit = true;
-                                break;
-                            }
-                        }
-
-                        if (hit)
-                        {
+                            enemy.TakeDamage(playerRocket.GetDamage());
                             rockets.Remove(playerRocket);
-                            enemies.Remove(enemy);
-                            player.AddScore();
+                            if (enemy.IsDead())
+                            {
+                                enemies.Remove(enemy);
+                                player.AddScore();
+                            }
                             break;
                         }
                     }
@@ -132,13 +127,25 @@ class GameWindow
 
                 foreach (var enemyRocket in enemyRockets.ToList())
                 {
-                    foreach (var playerHitbox in player.GetHitboxes())
+                    bool hit = false;
+                    foreach (var rocketBox in enemyRocket.GetHitboxes())
                     {
-                        if (R.CheckCollisionRecs(enemyRocket.GetRectangle(), playerHitbox))
+                        foreach (var playerHitbox in player.GetHitboxes())
                         {
-                            enemyRockets.Remove(enemyRocket);
-                            player.TakeDamage();
+                            if (R.CheckCollisionRecs(rocketBox, playerHitbox))
+                            {
+                                hit = true;
+                                break;
+                            }
                         }
+                        if (hit) break;
+                    }
+
+                    if (hit)
+                    {
+                        enemyRockets.Remove(enemyRocket);
+                        player.TakeDamage(enemyRocket.GetDamage());
+                        break;
                     }
                 }
 
@@ -160,9 +167,13 @@ class GameWindow
 
                     if (hit)
                     {
-                        enemies.Remove(enemy);
-                        player.TakeDamage();
-                        player.AddScore();
+                        player.TakeDamage(enemy.GetDamage());
+                        enemy.TakeDamage(player.GetDamage());
+                        if (enemy.IsDead())
+                        {
+                            player.AddScore();
+                            enemies.Remove(enemy);
+                        }
                     }
                 }
             }
@@ -188,7 +199,8 @@ public class Player
     private int speed = 5;
     private int windowWidth;
     private int windowHeight;
-    private int lives = 5;
+    private int health = 100;
+    private int collisionDamage = 100;
     private int score = 0;
     private int shootTimer = 0;
     private Texture2D texture;
@@ -207,6 +219,11 @@ public class Player
         shootAnimation = loadedShootAnimation;
     }
 
+    public int GetDamage()
+    {
+        return collisionDamage;
+    }
+
     public int getScore()
     {
         return score;
@@ -219,12 +236,13 @@ public class Player
 
     public int GetLives()
     {
-        return lives;
+        return health;
     }
 
-    public void TakeDamage()
+    public void TakeDamage(int amount)
     {
-        lives--;
+        health-= amount;
+        if (health < 0) health = 0;
     }
 
     public Rectangle GetRectangle()
@@ -235,23 +253,19 @@ public class Player
     public List<Rectangle> GetHitboxes()
     {
         return new List<Rectangle>
-    {
-        // 1. Horní/střední část (trup, kokpit a hlaveň)
-        // Začíná v 30 % šířky, nahoře (0), zabírá 40 % šířky a 60 % výšky
-        new Rectangle(x + width * 0.3f, y, width * 0.4f, height * 0.6f),
+        {
+            // 1. Hlavní trup a špička (užší a posunutá víc do středu)
+            new Rectangle(x + width * 0.35f, y + height * 0.1f, width * 0.3f, height * 0.5f),
 
-        // 2. Levé křídlo
-        // Začíná úplně vlevo (x), v 40 % výšky, zabírá 40 % šířky a 35 % výšky
-        new Rectangle(x, y + height * 0.4f, width * 0.4f, height * 0.35f),
+            // 2. Levé křídlo (zúžené, aby nebralo prázdno okolo)
+            new Rectangle(x + width * 0.05f, y + height * 0.45f, width * 0.3f, height * 0.25f),
 
-        // 3. Pravé křídlo
-        // Začíná v 60 % šířky, v 40 % výšky, zabírá 40 % šířky a 35 % výšky
-        new Rectangle(x + width * 0.6f, y + height * 0.4f, width * 0.4f, height * 0.35f),
+            // 3. Pravé křídlo (zúžené)
+            new Rectangle(x + width * 0.65f, y + height * 0.45f, width * 0.3f, height * 0.25f),
 
-        // 4. Spodní část (motory)
-        // Začíná v 30 % šířky, v 60 % výšky, zabírá 40 % šířky a 40 % výšky
-        new Rectangle(x + width * 0.3f, y + height * 0.6f, width * 0.4f, height * 0.4f)
-    };
+            // 4. Spodní část / motory (menší čtverec uprostřed)
+            new Rectangle(x + width * 0.35f, y + height * 0.6f, width * 0.3f, height * 0.3f)
+        };
     }
 
     public int GetShootTimer()
@@ -370,9 +384,8 @@ public class Rocket
     private int y;
     private int drawWidth = 30;
     private int drawHeight = 60;
-    private int hitWidth = 12;
-    private int hitHeight = 30;
     private int speed;
+    private int damage;
     private static Texture2D texture;
     private int animFrame = 0;
     private int animTimer = 0;
@@ -394,6 +407,7 @@ public class Rocket
         x = player.GetX() + (player.GetWidth() / 2) - (drawWidth / 2); // Střela se objeví uprostřed hráče
         y = player.GetY();
         speed = -10;
+        damage = 20;
     }
 
     public Rocket(Enemy enemy)
@@ -401,6 +415,7 @@ public class Rocket
         x = enemy.GetX() + (enemy.GetWidth() / 2) - (drawWidth / 2); // Střela se objeví uprostřed nepřítele
         y = enemy.GetY();
         speed = 7;
+        damage = 20;
     }
 
     // Pohyb střely směrem vzhůru
@@ -459,11 +474,54 @@ public class Rocket
         return y > gameWindowY;
     }
 
-    public Rectangle GetRectangle()
+    public int GetDamage()
     {
-        float offsetX = (drawWidth - hitWidth) / 2f;
-        float offsetY = (drawHeight - hitHeight) / 2f;
-        return new Rectangle(x + offsetX, y + offsetY, hitWidth, hitHeight);
+        return damage;
+    }
+
+    public List<Rectangle> GetHitboxes()
+    {
+        return new List<Rectangle>
+    {
+        // 1. Hlavní trup a špička (středová svislá část)
+        new Rectangle(x + drawWidth * 0.3f, y, drawWidth * 0.4f, drawHeight * 0.65f),
+
+        // 2. Horní pás křídel
+        new Rectangle(x, y + drawHeight * 0.5f, drawWidth, drawHeight * 0.2f),
+
+        // 3. Spodní pás křídel
+        new Rectangle(x, y + drawHeight * 0.65f, drawWidth, drawHeight * 0.2f)
+    };
+    }
+
+    public bool CollidesWith(Rocket other)
+    {
+        foreach (var box1 in this.GetHitboxes())
+        {
+            foreach (var box2 in other.GetHitboxes())
+            {
+                if (R.CheckCollisionRecs(box1, box2))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    public bool CollidesWith(Enemy enemy)
+    {
+        foreach (var rocketBox in this.GetHitboxes())
+        {
+            foreach (var enemyBox in enemy.GetHitboxes())
+            {
+                if (R.CheckCollisionRecs(rocketBox, enemyBox))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 }
 
@@ -475,6 +533,8 @@ public class Enemy
     private int height = 75;
     private int speed = 2;
     private int shootTimer = 0;
+    private int collisionDamage = 50;
+    private int health = 25;
     private float shootInterval;
     private static Texture2D texture;
     private static Texture2D spriteSheet;
@@ -498,6 +558,22 @@ public class Enemy
     public static void SetSpriteSheet(Texture2D loadedSpriteSheet)
     {
         spriteSheet = loadedSpriteSheet;
+    }
+
+    public bool IsDead()
+    {
+        return health <= 0;
+    }
+
+    public void TakeDamage(int amount)
+    {
+        health -= amount;
+        if (health < 0) health = 0;
+    }
+
+    public int GetDamage()
+    {
+        return collisionDamage;
     }
 
     public List<Rectangle> GetHitboxes()
