@@ -33,17 +33,17 @@ class GameWindow
         List<Rocket> rockets = new List<Rocket>();
         List<Enemy> enemies = new List<Enemy>();
         List<Rocket> enemyRockets = new List<Rocket>();
-
+        List<FloatingText> floatingTexts = new List<FloatingText>();
 
 
         while (!R.WindowShouldClose())
         {
             R.BeginDrawing();
             R.ClearBackground(Color.Black);
-            R.DrawText($"Lives: {player.GetLives()}", 10, 10, 20, Color.White);
+            R.DrawText($"Health: {player.GetHealth()}", 10, 10, 20, Color.White);
             R.DrawText($"Score: {player.getScore()}", gameWindowX - textWidth, 10, 20, Color.White);
 
-            if (player.GetLives() > 0)
+            if (player.GetHealth() > 0)
             {
                 player.Move();
                 player.Draw();
@@ -94,6 +94,7 @@ class GameWindow
                 rockets.RemoveAll(r => r.IsUpOutOfBounds(gameWindowY));
                 enemyRockets.RemoveAll(r => r.IsDownOutOfBounds(gameWindowY));
 
+                // Kolize střel hráče a nepřátelských střel
                 for (int i = 0; i < rockets.Count; i++)
                 {
                     for (int j = 0; j < enemyRockets.Count; j++)
@@ -107,14 +108,22 @@ class GameWindow
                     }
                 }
 
+                // Kolize střel hráče a nepřátel
                 foreach (var playerRocket in rockets.ToList())
                 {
                     foreach (var enemy in enemies.ToList())
                     {
                         if (playerRocket.CollidesWith(enemy))
                         {
-                            enemy.TakeDamage(playerRocket.GetDamage());
+                            int currentHealth = enemy.GetHealth();
+
+                            int actualDamage = Math.Min(playerRocket.GetDamage(), currentHealth);
+
+                            enemy.TakeDamage(actualDamage);
                             rockets.Remove(playerRocket);
+
+                            floatingTexts.Add(new FloatingText(enemy.GetX() + enemy.GetWidth() / 2, enemy.GetY(), $"-{actualDamage}", Color.Yellow, 3 * FPS));
+
                             if (enemy.IsDead())
                             {
                                 enemies.Remove(enemy);
@@ -125,6 +134,7 @@ class GameWindow
                     }
                 }
 
+                // Kolize nepřátelských střel a hráče
                 foreach (var enemyRocket in enemyRockets.ToList())
                 {
                     bool hit = false;
@@ -144,11 +154,15 @@ class GameWindow
                     if (hit)
                     {
                         enemyRockets.Remove(enemyRocket);
-                        player.TakeDamage(enemyRocket.GetDamage());
+                        int currentPlayerHealth = player.GetHealth();
+                        int actualDamage = Math.Min(enemyRocket.GetDamage(), currentPlayerHealth);
+                        player.TakeDamage(actualDamage);
+
+                        floatingTexts.Add(new FloatingText(player.GetX() + player.GetWidth() / 2, player.GetY(), $"-{actualDamage}", Color.Red, 3 * FPS));
                         break;
                     }
                 }
-
+                // Kolize nepřátel a hráče
                 foreach (var enemy in enemies.ToList())
                 {
                     bool hit = false;
@@ -167,13 +181,24 @@ class GameWindow
 
                     if (hit)
                     {
-                        player.TakeDamage(enemy.GetDamage());
-                        enemy.TakeDamage(player.GetDamage());
+                        int playerHealth = player.GetHealth();
+                        int enemyHealth = enemy.GetHealth();
+
+                        int playerActualDamage = Math.Min(enemy.GetDamage(), playerHealth);
+                        int enemyActualDamage = Math.Min(player.GetDamage(), enemyHealth);
+
+                        player.TakeDamage(playerActualDamage);
+                        enemy.TakeDamage(enemyActualDamage);
+
+                        floatingTexts.Add(new FloatingText(player.GetX() + player.GetWidth() / 2, player.GetY(), $"-{playerActualDamage}", Color.Red, 3 * FPS));
+                        floatingTexts.Add(new FloatingText(enemy.GetX() + enemy.GetWidth() / 2, enemy.GetY(), $"-{enemyActualDamage}", Color.Yellow, 3 * FPS));
+
                         if (enemy.IsDead())
                         {
                             player.AddScore();
                             enemies.Remove(enemy);
                         }
+                        break;
                     }
                 }
             }
@@ -182,6 +207,15 @@ class GameWindow
             {
                 R.DrawText("Game Over", gameWindowX / 2 - 100, gameWindowY / 2 - 20, 40, Color.Red);
             }
+
+            foreach (var ft in floatingTexts.ToList())
+            {
+                ft.Update();
+                ft.Draw();
+            }
+
+            floatingTexts.RemoveAll(ft => ft.IsExpired());
+
 
             R.EndDrawing();
         }
@@ -234,14 +268,14 @@ public class Player
         score++;
     }
 
-    public int GetLives()
+    public int GetHealth()
     {
         return health;
     }
 
     public void TakeDamage(int amount)
     {
-        health-= amount;
+        health -= amount;
         if (health < 0) health = 0;
     }
 
@@ -576,6 +610,11 @@ public class Enemy
         return collisionDamage;
     }
 
+    public int GetHealth()
+    {
+        return health;
+    }
+
     public List<Rectangle> GetHitboxes()
     {
         return new List<Rectangle>
@@ -686,4 +725,44 @@ public class Enemy
         return width;
     }
 
+}
+
+public class FloatingText
+{
+    private float x;
+    private float y;
+    private string text;
+    private Color baseColor;
+    private int maxDuration;
+    private int duration;
+
+    public FloatingText(float startX, float startY, string message, Color textColor, int durationFrames)
+    {
+        x = startX;
+        y = startY;
+        text = message;
+        baseColor = textColor;
+        maxDuration = durationFrames;
+        duration = durationFrames;
+    }
+
+    public void Update()
+    {
+        y -= 1f;
+        duration--;
+    }
+
+    public void Draw()
+    {
+        float progress = (float)duration / maxDuration;
+        byte alpha = (byte)(progress * 255);
+
+        Color fadedColor = new Color(baseColor.R, baseColor.G, baseColor.B, alpha);
+        R.DrawText(text, (int)x, (int)y, 20, fadedColor);
+    }
+
+    public bool IsExpired()
+    {
+        return duration <= 0;
+    }
 }
